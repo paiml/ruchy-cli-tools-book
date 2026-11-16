@@ -325,8 +325,8 @@ This README carries frontmatter (`schema_version`, `kind`, `entrypoints`,
   the pre-commit and Development Workflow commands) is real and runnable, but every
   CI step that exercises it wraps the invocation in its own loop, `|| echo` fallback,
   or `continue-on-error`, so none is a bare literal match — those fences stay `text`.
-- **Entrypoints**: `examples`, `book`, `Makefile`.
 - **Contract count**: `1` (`contracts/census.json`; `readme-root.yaml` is the only
+  contract file in this repo's `contracts/` directory, which also holds the census itself).
   file in this repo's `contracts/` directory).
 - **Falsifier**: `tests/readme-shape-falsifier.sh`, 6 cases proving the check can
   fail (an unrun claim, a dropped `kind:`, a missing entrypoint, a wrong contract
