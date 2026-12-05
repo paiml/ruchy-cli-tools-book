@@ -47,14 +47,14 @@ make_clean_ws() {
     local dir="$1"
     mkdir -p "$dir/examples/demo" "$dir/tests" "$dir/tools"
     printf 'fun main() {\n    println("ok")\n}' > "$dir/examples/demo/demo.ruchy"
-    printf '@test("ok")\nfun test_ok() {\n    assert_eq(1 + 1, 2, "math")\n}' > "$dir/examples/demo/demo_test.ruchy"
+    printf '@test("ok")\nfun test_ok() {\n    assert_eq(1 + 1, 2, "math")\n}\n' > "$dir/examples/demo/demo_test.ruchy"
 }
 
 # 1. pre-commit-hook.sh must PASS on a clean workspace (even when tests/ and tools/ do not exist!)
 CLEAN_NO_TESTS="$WORK_DIR/clean_only_examples"
 mkdir -p "$CLEAN_NO_TESTS/examples/demo"
 printf 'fun main() {\n    println("ok")\n}' > "$CLEAN_NO_TESTS/examples/demo/demo.ruchy"
-printf '@test("ok")\nfun test_ok() {\n    assert_eq(1 + 1, 2, "math")\n}' > "$CLEAN_NO_TESTS/examples/demo/demo_test.ruchy"
+printf '@test("ok")\nfun test_ok() {\n    assert_eq(1 + 1, 2, "math")\n}\n' > "$CLEAN_NO_TESTS/examples/demo/demo_test.ruchy"
 assert_passes "pre-commit-hook passes on clean examples-only workspace (no false SATD or missing-dir fail)" \
     bash -c 'cd "$1" && bash "$2"' _ "$CLEAN_NO_TESTS" "$REPO_ROOT/scripts/pre-commit-hook.sh"
 

@@ -70,22 +70,46 @@ check-ruchy:
 
 format: check-ruchy
 	@echo "Formatting Ruchy code..."
-	@find examples tests tools -name "*.ruchy" -type f -exec ruchy fmt {} \; 2>/dev/null || true
+	@dirs=""; for d in examples tests tools; do [ -d "$$d" ] && dirs="$$dirs $$d"; done; \
+	[ -n "$$dirs" ] || { echo "❌ ERROR: no source directories found"; exit 1; }; \
+	files=$$(find $$dirs -name "*.ruchy" -type f | sort); \
+	[ -n "$$files" ] || { echo "❌ ERROR: 0 .ruchy files found"; exit 1; }; \
+	for f in $$files; do \
+		if grep -qE '^[[:space:]]*@test' "$$f" 2>/dev/null; then continue; fi; \
+		ruchy fmt "$$f" || exit 1; \
+	done
 	@echo "✓ Format complete"
 
 lint: check-ruchy
 	@echo "Linting Ruchy code..."
-	@find examples tests tools -name "*.ruchy" -type f -exec echo "Linting: {}" \; -exec ruchy lint {} \; 2>/dev/null || true
+	@dirs=""; for d in examples tests tools; do [ -d "$$d" ] && dirs="$$dirs $$d"; done; \
+	[ -n "$$dirs" ] || { echo "❌ ERROR: no source directories found"; exit 1; }; \
+	files=$$(find $$dirs -name "*.ruchy" -type f | sort); \
+	[ -n "$$files" ] || { echo "❌ ERROR: 0 .ruchy files found"; exit 1; }; \
+	fail=0; \
+	for f in $$files; do \
+		echo "Linting: $$f"; \
+		out=$$(ruchy lint "$$f" 2>&1) || fail=1; \
+		printf '%s\n' "$$out"; \
+		if printf '%s\n' "$$out" | grep -qiE '(warning[[:space:]]*-|error[[:space:]]*-|found [1-9][0-9]* issue)'; then \
+			fail=1; \
+		fi; \
+	done; \
+	[ "$$fail" -eq 0 ] || { echo "❌ FAILED: Ruchy lint issues detected"; exit 1; }
 	@echo "✓ Lint complete"
 
 test-fast: check-ruchy
 	@echo "Running fast tests..."
-	@if find tests -name "*_test.ruchy" -type f | grep -q .; then \
-		echo "Running Ruchy tests..."; \
-		ruchy test run tests/ || echo "⚠ Some tests pending implementation"; \
-	else \
-		echo "⚠ No test files found yet"; \
-	fi
+	@dirs=""; for d in examples tests; do [ -d "$$d" ] && dirs="$$dirs $$d"; done; \
+	[ -n "$$dirs" ] || { echo "❌ ERROR: no test directories found"; exit 1; }; \
+	files=$$(find $$dirs -name "*_test.ruchy" -type f | sort); \
+	[ -n "$$files" ] || { echo "❌ ERROR: 0 *_test.ruchy files found (anti-vacuity gate)"; exit 1; }; \
+	fail=0; \
+	for f in $$files; do \
+		echo "Testing: $$f"; \
+		ruchy test "$$f" || fail=1; \
+	done; \
+	[ "$$fail" -eq 0 ] || { echo "❌ FAILED: one or more fast tests failed"; exit 1; }
 	@echo "✓ Fast tests complete"
 
 validate: format lint test-fast
@@ -100,14 +124,20 @@ test-all: test-fast test-examples
 
 test-examples: check-ruchy
 	@echo "Testing all CLI examples..."
-	@for dir in examples/*/; do \
+	@count=0; fail=0; \
+	for dir in examples/*/; do \
 		if [ -d "$$dir" ]; then \
 			echo "Testing $$dir"; \
-			if find "$$dir" -name "*.ruchy" -type f | grep -q .; then \
-				ruchy run "$$dir"/*.ruchy || echo "⚠ Example not yet implemented: $$dir"; \
-			fi; \
+			for f in "$$dir"*.ruchy; do \
+				[ -f "$$f" ] || continue; \
+				count=$$((count + 1)); \
+				ruchy check "$$f" || fail=1; \
+				case "$$f" in *_test.ruchy) ruchy test "$$f" || fail=1 ;; esac; \
+			done; \
 		fi; \
-	done
+	done; \
+	[ "$$count" -gt 0 ] || { echo "❌ ERROR: 0 example .ruchy files found"; exit 1; }; \
+	[ "$$fail" -eq 0 ] || { echo "❌ FAILED: one or more CLI example checks failed"; exit 1; }
 	@echo "✓ Example tests complete"
 
 # ============================================================================
@@ -117,7 +147,11 @@ test-examples: check-ruchy
 quality-gate: validate
 	@echo "Running quality gates..."
 	@echo "Checking for SATD markers..."
-	@if find examples tests tools -name "*.ruchy" -type f -exec grep -l "TODO\|FIXME\|HACK" {} \; 2>/dev/null | grep -q .; then \
+	@dirs=""; for d in examples tests tools; do [ -d "$$d" ] && dirs="$$dirs $$d"; done; \
+	[ -n "$$dirs" ] || { echo "❌ ERROR: no source directories found"; exit 1; }; \
+	files=$$(find $$dirs -name "*.ruchy" -type f | sort); \
+	[ -n "$$files" ] || { echo "❌ ERROR: 0 .ruchy files found"; exit 1; }; \
+	if grep -rnE '\b(TODO|FIXME|HACK)\b' $$files; then \
 		echo "❌ FAILED: Found SATD markers (TODO/FIXME/HACK)"; \
 		echo "These are not allowed. Create GitHub issues instead."; \
 		exit 1; \
@@ -143,29 +177,25 @@ quality-report:
 dogfood-full: check-ruchy
 	@echo "Testing with all 15 Ruchy tools..."
 	@echo "Running tools on examples directory..."
-	@echo ""
-	@echo "1. ruchy check - Syntax validation"
-	@find examples -name "*.ruchy" -exec ruchy check {} \; || echo "⚠ Check found issues"
-	@echo ""
-	@echo "2. ruchy transpile - Transpile to Rust"
-	@find examples -name "*.ruchy" -exec echo "Transpiling: {}" \; || true
-	@echo "⚠ Transpile output not shown (verbose)"
-	@echo ""
-	@echo "3. ruchy lint - Style checking"
-	@find examples -name "*.ruchy" -exec ruchy lint {} \; || echo "⚠ Lint found issues"
-	@echo ""
-	@echo "4. ruchy fmt - Format code"
-	@find examples -name "*.ruchy" -exec ruchy fmt --check {} \; || echo "⚠ Format needed"
-	@echo ""
-	@echo "5. ruchy run - Execute programs"
-	@echo "⚠ Run requires complete implementations"
-	@echo ""
-	@echo "6. ruchy test - Run tests"
-	@ruchy test run tests/ || echo "⚠ Tests pending"
-	@echo ""
-	@echo "7-15: Additional tools (wasm, repl, notebook, etc.)"
-	@echo "✓ Will test as features are implemented"
-	@echo ""
+	@files=$$(find examples -name "*.ruchy" -type f | sort); \
+	[ -n "$$files" ] || { echo "❌ ERROR: 0 example .ruchy files found"; exit 1; }; \
+	fail=0; \
+	echo ""; \
+	echo "1. ruchy check - Syntax validation"; \
+	for f in $$files; do ruchy check "$$f" || fail=1; done; \
+	echo ""; \
+	echo "2. ruchy transpile - Transpile to Rust"; \
+	for f in $$files; do echo "Transpiling: $$f"; ruchy transpile "$$f" >/dev/null || fail=1; done; \
+	echo ""; \
+	echo "3. ruchy lint - Style checking"; \
+	for f in $$files; do ruchy lint "$$f" || fail=1; done; \
+	echo ""; \
+	echo "4. ruchy fmt - Format check"; \
+	for f in $$files; do ruchy fmt --check "$$f" || fail=1; done; \
+	echo ""; \
+	echo "5. ruchy test - Run example tests"; \
+	for f in $$files; do case "$$f" in *_test.ruchy) ruchy test "$$f" || fail=1 ;; esac; done; \
+	[ "$$fail" -eq 0 ] || { echo "❌ Dogfooding found failures"; exit 1; }
 	@echo "✓ Dogfooding complete"
 
 # ============================================================================
