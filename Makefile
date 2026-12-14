@@ -84,9 +84,12 @@ test-fast: check-ruchy
 	@echo "Running fast tests..."
 	@dirs=""; for d in examples tests; do [ -d "$$d" ] && dirs="$$dirs $$d"; done; \
 	[ -n "$$dirs" ] || { echo "❌ ERROR: no test directories found"; exit 1; }; \
-	[ -n "$$(find $$dirs -name '*_test.ruchy' -type f)" ] || { echo "❌ ERROR: 0 *_test.ruchy files found (anti-vacuity gate)"; exit 1; }; \
-	find $$dirs -name "*_test.ruchy" -type f -print0 \
-		| xargs -0 -n 1 sh -c 'echo "Testing: $$1"; ruchy test "$$1"' sh \
+	list=$$(mktemp) || { echo "❌ ERROR: mktemp failed"; exit 1; }; \
+	trap 'rm -f "$$list"' EXIT; \
+	find -L $$dirs -name '*_test.ruchy' ! -type d -print0 > "$$list" \
+		|| { echo "❌ ERROR: find failed; test list incomplete"; exit 1; }; \
+	[ -s "$$list" ] || { echo "❌ ERROR: 0 *_test.ruchy files found (anti-vacuity gate)"; exit 1; }; \
+	xargs -0 -n 1 sh -c 'echo "Testing: $$1"; ruchy test "$$1"' sh < "$$list" \
 		|| { echo "❌ FAILED: one or more fast tests failed"; exit 1; }
 	@echo "✓ Fast tests complete"
 
