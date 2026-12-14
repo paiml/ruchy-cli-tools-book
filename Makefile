@@ -80,12 +80,16 @@ lint: check-ruchy
 
 test-fast: check-ruchy
 	@echo "Running fast tests..."
-	@if find tests -name "*_test.ruchy" -type f | grep -q .; then \
-		echo "Running Ruchy tests..."; \
-		ruchy test run tests/ || echo "⚠ Some tests pending implementation"; \
-	else \
-		echo "⚠ No test files found yet"; \
-	fi
+	@dirs=""; for d in examples tests; do [ -d "$$d" ] && dirs="$$dirs $$d"; done; \
+	[ -n "$$dirs" ] || { echo "❌ ERROR: no test directories found"; exit 1; }; \
+	files=$$(find $$dirs -name "*_test.ruchy" -type f | sort); \
+	[ -n "$$files" ] || { echo "❌ ERROR: 0 *_test.ruchy files found (anti-vacuity gate)"; exit 1; }; \
+	fail=0; \
+	for f in $$files; do \
+		echo "Testing: $$f"; \
+		ruchy test "$$f" || fail=1; \
+	done; \
+	[ "$$fail" -eq 0 ] || { echo "❌ FAILED: one or more fast tests failed"; exit 1; }
 	@echo "✓ Fast tests complete"
 
 validate: format lint test-fast
