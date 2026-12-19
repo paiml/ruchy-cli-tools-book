@@ -5,8 +5,10 @@
 .PHONY: book-build book-serve book-test book-deploy book-clean
 .PHONY: quality-gate quality-report
 
-# Default target: Fast feedback loop
-all: format lint test-fast
+# Default target: Fast feedback loop (non-destructive: no source rewrites)
+# `format` rewrites files in place (ruchy fmt has no check-only mode that passes
+# on this tree), so it is an explicit opt-in target and is NOT in all/validate.
+all: lint test-fast
 
 help:
 	@echo "Ruchy CLI Tools Book - Makefile Commands"
@@ -15,10 +17,10 @@ help:
 	@echo "Install Ruchy: cargo install ruchy"
 	@echo ""
 	@echo "Fast Feedback (<10s):"
-	@echo "  make format          - Format all Ruchy code (ruchy fmt)"
+	@echo "  make format          - Format all Ruchy code in place (ruchy fmt; opt-in, not in validate)"
 	@echo "  make lint            - Lint Ruchy code (ruchy lint)"
 	@echo "  make test-fast       - Run unit tests"
-	@echo "  make validate        - format + lint + test-fast"
+	@echo "  make validate        - lint + test-fast (non-destructive)"
 	@echo ""
 	@echo "Testing:"
 	@echo "  make test-all        - All tests"
@@ -80,16 +82,19 @@ lint: check-ruchy
 
 test-fast: check-ruchy
 	@echo "Running fast tests..."
-	@if find tests -name "*_test.ruchy" -type f | grep -q .; then \
-		echo "Running Ruchy tests..."; \
-		ruchy test run tests/ || echo "⚠ Some tests pending implementation"; \
-	else \
-		echo "⚠ No test files found yet"; \
-	fi
+	@dirs=""; for d in examples tests; do [ -d "$$d" ] && dirs="$$dirs $$d"; done; \
+	[ -n "$$dirs" ] || { echo "❌ ERROR: no test directories found"; exit 1; }; \
+	list=$$(mktemp) || { echo "❌ ERROR: mktemp failed"; exit 1; }; \
+	trap 'rm -f "$$list"' EXIT; \
+	find -L $$dirs -name '*_test.ruchy' ! -type d -print0 > "$$list" \
+		|| { echo "❌ ERROR: find failed; test list incomplete"; exit 1; }; \
+	[ -s "$$list" ] || { echo "❌ ERROR: 0 *_test.ruchy files found (anti-vacuity gate)"; exit 1; }; \
+	xargs -0 -n 1 sh -c 'echo "Testing: $$1"; ruchy test "$$1"' sh < "$$list" \
+		|| { echo "❌ FAILED: one or more fast tests failed"; exit 1; }
 	@echo "✓ Fast tests complete"
 
-validate: format lint test-fast
-	@echo "✓ Validation complete (format, lint, fast tests passed)"
+validate: lint test-fast
+	@echo "✓ Validation complete (lint, fast tests passed)"
 
 # ============================================================================
 # Comprehensive Testing
