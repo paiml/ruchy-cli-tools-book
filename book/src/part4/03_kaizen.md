@@ -1,1 +1,0 @@
-# Kaizen: Continuous Improvement

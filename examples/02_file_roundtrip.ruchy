@@ -1,0 +1,4 @@
+def main : Result Nat IoError :=
+  let _ := (write_file "/tmp/ruchy-cli-book-demo.txt" "ruchy-5")?
+  let text := (read_file "/tmp/ruchy-cli-book-demo.txt")?
+  print text

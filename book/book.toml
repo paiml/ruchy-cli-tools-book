@@ -1,16 +1,13 @@
 [book]
 authors = ["Noah Gift"]
 language = "en"
-multilingual = false
 src = "src"
-title = "Ruchy CLI Tools: Building Command-Line Applications with Extreme TDD"
-description = "Learn to build production-quality CLI tools using the Ruchy programming language with EXTREME TDD practices inspired by the Toyota Way"
+title = "Ruchy 5.0 CLI & MCP Tools"
+description = "Build verified CLI, file I/O, and MCP tools in Ruchy 5.0.0"
 
 [build]
 build-dir = "book"
-create-missing = true
-
-[preprocessor.linkcheck]
+create-missing = false
 
 [output.html]
 default-theme = "rust"

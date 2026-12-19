@@ -1,1 +1,0 @@
-# Appendix C: Testing Patterns

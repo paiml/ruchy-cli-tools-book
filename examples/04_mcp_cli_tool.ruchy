@@ -1,0 +1,7 @@
+tool def summarize_count (n : Int) : Result Int Str :=
+  Ok (n + 1)
+
+def main : Int :=
+  match summarize_count 9
+  | Ok v => v
+  | Err _ => 0

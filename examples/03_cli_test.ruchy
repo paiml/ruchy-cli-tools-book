@@ -1,0 +1,5 @@
+def word_score (n : Int) : Int := n * 10
+
+def test_word_score : Bool := word_score 4 == 40
+
+def main : Int := word_score 4
