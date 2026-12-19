@@ -1,0 +1,2 @@
+def main : Result Nat IoError :=
+  print "hello from ruchy 5.0 cli"
