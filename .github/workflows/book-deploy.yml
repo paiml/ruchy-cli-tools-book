@@ -72,30 +72,10 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Install Ruchy compiler
-        run: cargo install ruchy
+        run: cargo install ruchy --version 5.20.0 --locked
 
-      - name: Test Ruchy examples
-        run: |
-          if [ -d "examples" ]; then
-            for example in examples/*/; do
-              echo "Testing Ruchy example: $example"
-              if find "$example" -name "*.ruchy" -type f | grep -q .; then
-                ruchy check "$example"*.ruchy || echo "⚠ Syntax check pending for $example"
-                ruchy test run "$example" || echo "⚠ Tests pending for $example"
-              fi
-            done
-            echo "✓ All Ruchy examples tested"
-          else
-            echo "No examples directory yet, skipping"
-          fi
-
-      - name: Run CLI integration tests
-        run: |
-          if [ -d "tests" ]; then
-            ruchy test run tests/ || echo "⚠ Tests pending"
-          else
-            echo "No test directory yet, skipping"
-          fi
+      - name: Run the examples (planted faults first)
+        run: make test-examples
 
   deploy:
     name: Deploy to GitHub Pages
