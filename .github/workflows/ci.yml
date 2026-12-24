@@ -28,7 +28,7 @@ jobs:
           key: ${{ runner.os }}-cargo-registry
 
       - name: Install Ruchy compiler
-        run: cargo install ruchy
+        run: cargo install ruchy --version 5.20.0 --locked
 
       - name: Verify Ruchy installation
         run: ruchy --version
@@ -40,21 +40,6 @@ jobs:
       - name: Lint (Ruchy files)
         run: |
           find examples tests tools -name "*.ruchy" -type f -exec ruchy lint {} \; || echo "Lint issues found"
-
-      - name: Syntax check (Ruchy files)
-        run: |
-          echo "NOTE: Syntax check currently fails due to Ruchy bug #30 (ColonColon operator)"
-          echo "Issue: https://github.com/paiml/ruchy/issues/30"
-          find examples tests tools -name "*.ruchy" -type f -exec ruchy check {} \; || echo "Expected failures due to bug #30"
-        continue-on-error: true
-
-      - name: Run fast tests
-        run: |
-          if find tests -name "*_test.ruchy" | grep -q .; then
-            ruchy test run tests/
-          else
-            echo "No test files found yet"
-          fi
 
   test-all:
     name: Comprehensive Testing (Ruchy)
@@ -69,22 +54,13 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Install Ruchy compiler
-        run: cargo install ruchy
+        run: cargo install ruchy --version 5.20.0 --locked
 
-      - name: Run all tests
-        run: |
-          for dir in examples/*/; do
-            if [ -d "$dir" ]; then
-              echo "Testing $dir"
-              ruchy test run "$dir" || echo "Tests pending for $dir"
-            fi
-          done
+      - name: Run the examples (planted faults first)
+        run: make test-examples
 
-      - name: Run additional tests
-        run: |
-          if [ -d "tests" ]; then
-            ruchy test run tests/ || echo "Tests pending"
-          fi
+      - name: Run unit tests (zero test files is red)
+        run: make test-fast
 
   dogfood:
     name: Dogfood with 15 Ruchy Tools
@@ -100,7 +76,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Install Ruchy compiler
-        run: cargo install ruchy
+        run: cargo install ruchy --version 5.20.0 --locked
 
       - name: Dogfood - Test with all 15 Ruchy tools
         run: |
@@ -125,12 +101,6 @@ jobs:
             exit 1
           fi
           echo "✓ No SATD markers found in Ruchy files"
-
-      - name: Verify all Ruchy files have valid syntax
-        run: |
-          echo "NOTE: Syntax check currently fails due to Ruchy bug #30"
-          find examples tests tools -name "*.ruchy" -type f -exec echo "Checking: {}" \; -exec ruchy check {} \; || echo "Expected failures due to bug #30"
-        continue-on-error: true
 
   summary:
     name: gate
