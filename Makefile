@@ -105,14 +105,8 @@ test-all: test-fast test-examples
 
 test-examples: check-ruchy
 	@echo "Testing all CLI examples..."
-	@for dir in examples/*/; do \
-		if [ -d "$$dir" ]; then \
-			echo "Testing $$dir"; \
-			if find "$$dir" -name "*.ruchy" -type f | grep -q .; then \
-				ruchy run "$$dir"/*.ruchy || echo "⚠ Example not yet implemented: $$dir"; \
-			fi; \
-		fi; \
-	done
+	@bash scripts/verify-cli-book.sh --self-test
+	@bash scripts/verify-cli-book.sh
 	@echo "✓ Example tests complete"
 
 # ============================================================================
