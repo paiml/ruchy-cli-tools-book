@@ -9,9 +9,11 @@ verify_dir() {
   local dir="$1"
   local min="${2:-1}"
   local count=0
-  local f got want
+  local f got want list
 
-  for f in "$dir"/*.ruchy; do
+  # Listings in subfolders are verified like the ones on top.
+  list=$(find -L "$dir" -name '*.ruchy' ! -type d) || return 1
+  while IFS= read -r f <&3; do
     if [ ! -e "$f" ]; then
       continue
     fi
@@ -27,7 +29,7 @@ verify_dir() {
       echo "FAIL: $f: got '$got', want '$want'" >&2
       return 1
     fi
-  done
+  done 3<<<"$list"
 
   if [ "$count" -eq 0 ]; then
     echo "FAIL: zero .ruchy files in $dir (anti-vacuity)" >&2
@@ -46,24 +48,32 @@ verify_dir() {
   echo "OK: verified $count CLI examples in $dir"
 }
 
-# Every {{#include}} target in the chapters must exist; mdbook build does not fail
-# on a missing one. A ":anchor" or ":10:20" suffix is not part of the path.
+# Every file that mdbook would read for a page, at any depth, must exist; mdbook
+# build does not fail on a missing one. Link forms follow mdbook: "\{{#...}}" is
+# literal text; include, rustdoc_include and playground read the first word, up to
+# the first colon, from the page's folder. Anchors and line ranges are not checked.
 check_includes() {
   local src="$1"
-  local md target count=0
-  for md in "$src"/*.md; do
+  local md link target pages words count=0
+  local any='\\\{\{#([^[:cntrl:]]|[[:blank:]])*\}\}|\{\{[[:space:]]*#[a-zA-Z0-9_]+[[:space:]]+[^}]+\}\}'
+  local reads='^\{\{[[:space:]]*#(include|rustdoc_include|playground)[[:space:]]+([^}]+)\}\}$'
+  pages=$(find -L "$src" -name '*.md' ! -type d) || return 1
+  while IFS= read -r md <&3; do
     [ -e "$md" ] || continue
-    while IFS= read -r target; do
+    while IFS= read -r -d '' link; do
+      [[ $link =~ $reads ]] || continue
+      read -r -d '' -a words <<<"${BASH_REMATCH[2]}" || true
+      [ -n "${words[0]:-}" ] || continue
+      target="${words[0]%%:*}"
       count=$((count + 1))
-      if [ ! -f "$src/$target" ]; then
+      if [ ! -f "${md%/*}/$target" ]; then
         echo "FAIL: $md includes missing file $target" >&2
         return 1
       fi
-    done < <(grep -oE '\{\{[[:space:]]*#include[[:space:]]+[^}]+\}\}' "$md" |
-      sed -E 's/^.*#include[[:space:]]+//; s/[[:space:]]*\}\}$//; s/:.*$//')
-  done
+    done < <(grep -zoE "$any" "$md")
+  done 3<<<"$pages"
   if [ "$count" -eq 0 ]; then
-    echo "FAIL: no {{#include}} in $src/*.md (anti-vacuity)" >&2
+    echo "FAIL: no {{#include}} in any page below $src (anti-vacuity)" >&2
     return 1
   fi
   echo "OK: $count include targets exist"
@@ -100,6 +110,48 @@ self_test() {
   printf 'def main : Int := (\n' > "$tmp/bad.ruchy"
   if verify_dir "$tmp" 2>/dev/null; then
     echo "SELF-TEST FAIL: syntax error must fail" >&2
+    return 1
+  fi
+  # Subfolder listings: a good one counts; a broken or uncovered one must fail.
+  rm "$tmp/bad.ruchy" "$tmp/bad.out"
+  mkdir "$tmp/sub"
+  printf 'def main : Int := 1\n' > "$tmp/sub/s.ruchy"
+  printf '1\n' > "$tmp/sub/s.out"
+  if ! verify_dir "$tmp"; then
+    echo "SELF-TEST FAIL: good subfolder listing must pass" >&2
+    return 1
+  fi
+  printf '2\n' > "$tmp/sub/s.out"
+  if verify_dir "$tmp" 2>/dev/null; then
+    echo "SELF-TEST FAIL: broken subfolder listing must fail" >&2
+    return 1
+  fi
+  rm "$tmp/sub/s.out"
+  if verify_dir "$tmp" 2>/dev/null; then
+    echo "SELF-TEST FAIL: uncovered subfolder listing must fail" >&2
+    return 1
+  fi
+
+  # Include forms. The page always has one good include, so each case stands alone.
+  local page="$tmp/book/page.md" good='{{#include page.md}}' bad
+  mkdir -p "$tmp/book/sub"
+  printf '%s\n' "$good" '\{{#include gone}}' > "$page"
+  if ! check_includes "$tmp/book"; then
+    echo "SELF-TEST FAIL: an escaped include must pass" >&2
+    return 1
+  fi
+  for bad in '{{ #include gone }}' $'{{#include\ngone}}' '{{#rustdoc_include gone:2}}' \
+    '{{#playground gone editable}}'; do
+    printf '%s\n' "$good" "$bad" > "$page"
+    if check_includes "$tmp/book" 2>/dev/null; then
+      echo "SELF-TEST FAIL: missing target must fail: $bad" >&2
+      return 1
+    fi
+  done
+  printf '%s\n' "$good" > "$page"
+  printf '{{#include gone}}\n' > "$tmp/book/sub/page.md"
+  if check_includes "$tmp/book" 2>/dev/null; then
+    echo "SELF-TEST FAIL: missing target in a subfolder page must fail" >&2
     return 1
   fi
   echo "SELF-TEST PASS"
