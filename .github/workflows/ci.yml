@@ -11,7 +11,7 @@ env:
 
 jobs:
   validate:
-    name: Format, Lint, and Fast Tests (Ruchy)
+    name: Check (Ruchy)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -33,13 +33,18 @@ jobs:
       - name: Verify Ruchy installation
         run: ruchy --version
 
-      - name: Format check (Ruchy files)
+      # ruchy 5 has no `fmt` and no `lint` command; `check` is what it offers.
+      - name: Check (Ruchy files)
         run: |
-          find examples tests tools -name "*.ruchy" -type f -exec ruchy fmt --check {} \; || echo "Format issues found"
-
-      - name: Lint (Ruchy files)
-        run: |
-          find examples tests tools -name "*.ruchy" -type f -exec ruchy lint {} \; || echo "Lint issues found"
+          set -euo pipefail
+          mapfile -t files < <(find . \( -path './examples/*' -o -path './tests/*' -o -path './tools/*' \) -type f -name '*.ruchy' | sort)
+          [ "${#files[@]}" -gt 0 ] || { echo "::error::no .ruchy file found to check"; exit 1; }
+          bad=0
+          for f in "${files[@]}"; do
+            ruchy check "$f" || { echo "::error file=${f#./}::ruchy check rejects this file"; bad=1; }
+          done
+          echo "checked ${#files[@]} files"
+          exit "$bad"
 
   test-all:
     name: Comprehensive Testing (Ruchy)
